@@ -424,7 +424,7 @@ This configuration uses canonical `audios/` records, langident/OCRQA enrichment
 
 ### Optional: LM-Based Text Quality (textqa) for Radio
 
-Scores from [impresso-textqa-lm](https://github.com/impresso/impresso-textqa-lm)
+Scores from [impresso-textqa-lm-cookbook](https://github.com/impresso/impresso-textqa-lm-cookbook)
 (causal-LM bits-per-byte quality for ASR transcripts) can be merged as a second
 enrichment. It is off by default; set the textqa run id to enable it:
 
