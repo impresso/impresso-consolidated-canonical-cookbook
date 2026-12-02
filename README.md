@@ -422,6 +422,28 @@ This configuration uses canonical `audios/` records, langident/OCRQA enrichment
 `langident-lid-ensemble_multilingual_v2-0-3`, and consolidated output version
 `v2025-12-04`.
 
+### Optional: LM-Based Text Quality (textqa) for Radio
+
+Scores from [impresso-textqa-lm-cookbook](https://github.com/impresso/impresso-textqa-lm-cookbook)
+(causal-LM bits-per-byte quality for ASR transcripts) can be merged as a second
+enrichment. It is off by default; set the textqa run id to enable it:
+
+```sh
+make newspaper \
+  CFG=configs/config_consolidatedcanonical_v2026-05-26_audio.mk \
+  PROVIDER=RTS NEWSPAPER=RTS/ana_media \
+  TEXTQALM_ENRICHMENT_RUN_ID=textqalm-bpb-croissantllm_v0-1-0
+```
+
+- Input: `s3://$(S3_BUCKET_TEXTQALM_ENRICHMENT)/textqalm/RUN_ID/PROVIDER/NEWSPAPER/NEWSPAPER-YEAR.jsonl.bz2`
+  (default bucket `114-canonical-processed-staging`). A missing file fails that year.
+- `CONSOLIDATEDCANONICAL_TEXTQA_TARGET_OPTION=ocrqa` (default) writes the score into
+  `consolidated_ocrqa`; `textqa` writes `consolidated_textqa` and
+  `consolidated_textqa_run_id` instead. Which one the schema adopts is not decided yet.
+- When textqa is enabled, items without a textqa score, items textqa did not score,
+  and items whose `consolidated_lg` differs from the scored language (`lm_lg`) get a
+  null score (CLI: `--no-textqa-lg-check` disables the language check).
+
 ### Step-by-Step Processing
 
 **1. Sync input data (optional - processing-target does this automatically):**

@@ -25,6 +25,9 @@ The consolidation process:
    - Adds `consolidated_char_len` from enrichment `len` field
    - Adds `consolidated_langident_run_id` from run configuration
    - Adds `consolidated_reocr_applied` (always False, re-OCR not yet implemented)
+   - Optionally (--textqa-input) sets the LM-based textqa-lm score, e.g. for radio,
+     into `consolidated_ocrqa` (--textqa-target ocrqa) or `consolidated_textqa`
+     (--textqa-target textqa). Missing, unscored or language-mismatched items get null.
    - Sets `consolidated` flag to `true`
    - Stores original `ts` in `consolidated_ts_original`
    - Updates `ts` to current processing timestamp
@@ -172,6 +175,39 @@ def parse_arguments(args: Optional[List[str]] = None) -> argparse.Namespace:
         required=False,
     )
     parser.add_argument(
+        "--textqa-input",
+        dest="textqa_input",
+        help=(
+            "Optional textqa-lm output (JSONL keyed by content-item id) with LM-based"
+            " text quality scores, e.g. for radio transcripts"
+        ),
+    )
+    parser.add_argument(
+        "--textqa-target",
+        dest="textqa_target",
+        choices=["ocrqa", "textqa"],
+        default="ocrqa",
+        help=(
+            "Where the textqa score goes: 'ocrqa' overwrites consolidated_ocrqa"
+            " (no schema change); 'textqa' writes consolidated_textqa and"
+            " consolidated_textqa_run_id (needs schema support). Default: %(default)s"
+        ),
+    )
+    parser.add_argument(
+        "--textqa-run-id",
+        dest="textqa_run_id",
+        help="textqa-lm run ID for provenance (used with --textqa-target textqa)",
+    )
+    parser.add_argument(
+        "--no-textqa-lg-check",
+        dest="textqa_lg_check",
+        action="store_false",
+        help=(
+            "Keep textqa scores even if consolidated_lg differs from the language"
+            " the LM scored for (lm_lg). By default such scores are set to null."
+        ),
+    )
+    parser.add_argument(
         "--validate",
         action="store_true",
         help=(
@@ -200,6 +236,10 @@ class ConsolidatedCanonicalProcessor:
         log_file: Optional[str] = None,
         validate: bool = False,
         metadata_json: Optional[str] = None,
+        textqa_input: Optional[str] = None,
+        textqa_target: str = "ocrqa",
+        textqa_run_id: Optional[str] = None,
+        textqa_lg_check: bool = True,
     ) -> None:
         """
         Initialize the ConsolidatedCanonicalProcessor.
@@ -222,6 +262,15 @@ class ConsolidatedCanonicalProcessor:
         self.log_file = log_file
         self.validate = validate
         self.metadata_json = metadata_json
+        self.textqa_input = textqa_input
+        self.textqa_target = textqa_target
+        self.textqa_run_id = textqa_run_id
+        self.textqa_lg_check = textqa_lg_check
+        # Loaded in run(); None means textqa merging is disabled.
+        self.textqa: Optional[Dict[str, Dict[str, Any]]] = None
+        self.textqa_stats = {"applied": 0, "missing": 0, "not_scored": 0, "lg_mismatch": 0}
+        if textqa_target == "textqa" and not textqa_run_id:
+            raise ValueError("--textqa-target textqa requires --textqa-run-id")
 
         # Configure the module-specific logger
         setup_logging(self.log_level, self.log_file, logger=log)
@@ -333,6 +382,83 @@ class ConsolidatedCanonicalProcessor:
         log.info(f"Loaded {len(enrichments)} enrichment records")
         return enrichments
 
+    def load_textqa(self) -> Dict[str, Dict[str, Any]]:
+        """
+        Load textqa-lm scores keyed by content item ID.
+
+        A missing or unreadable file is an error: textqa is only requested when
+        its output is expected to exist.
+        """
+        assert self.textqa_input
+        log.info("Loading textqa scores from: %s", self.textqa_input)
+        textqa: Dict[str, Dict[str, Any]] = {}
+        try:
+            with smart_open(
+                self.textqa_input,
+                "rt",
+                encoding="utf-8",
+                transport_params=get_transport_params(self.textqa_input),
+            ) as f:
+                for line_num, line in enumerate(f, 1):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    ci_id = data.get("id")
+                    if not ci_id:
+                        log.error("textqa line %s missing 'id' field", line_num)
+                        sys.exit(1)
+                    textqa[ci_id] = {
+                        "qa_score": data.get("qa_score"),
+                        "lm_lg": data.get("lm_lg"),
+                        "model_id": data.get("model_id"),
+                    }
+        except Exception as e:
+            log.error(f"Error reading textqa file: {e}", exc_info=True)
+            sys.exit(1)
+        log.info("Loaded %d textqa records", len(textqa))
+        return textqa
+
+    def apply_textqa(self, ci_metadata: Dict[str, Any]) -> None:
+        """
+        Set the textqa score on a content item that has langident consolidation.
+
+        Items without a textqa entry, items textqa did not score, and items whose
+        consolidated_lg differs from the scored language (lm_lg) get a null score:
+        when textqa is enabled, the OCR-based score is never kept for them.
+        """
+        if self.textqa is None:
+            return
+        ci_id = ci_metadata["id"]
+        entry = self.textqa.get(ci_id)
+        score = None
+        if entry is None:
+            self.textqa_stats["missing"] += 1
+            log.warning("Missing textqa score for content item: %s", ci_id)
+        elif entry["qa_score"] is None:
+            self.textqa_stats["not_scored"] += 1
+        elif (
+            self.textqa_lg_check
+            and ci_metadata.get("consolidated_lg") != entry["lm_lg"]
+        ):
+            # Also catches a missing/empty lm_lg: without it the check cannot pass.
+            self.textqa_stats["lg_mismatch"] += 1
+            log.info(
+                "textqa score dropped for %s: consolidated_lg=%s, lm_lg=%s",
+                ci_id,
+                ci_metadata.get("consolidated_lg"),
+                entry["lm_lg"],
+            )
+        else:
+            score = entry["qa_score"]
+            self.textqa_stats["applied"] += 1
+
+        if self.textqa_target == "ocrqa":
+            ci_metadata["consolidated_ocrqa"] = score
+        else:
+            ci_metadata["consolidated_textqa"] = score
+            ci_metadata["consolidated_textqa_run_id"] = self.textqa_run_id
+
     def consolidate_content_item(
         self, ci_metadata: Dict[str, Any], enrichments: Dict[str, Dict[str, Any]]
     ) -> Dict[str, Any]:
@@ -408,6 +534,8 @@ class ConsolidatedCanonicalProcessor:
         ci_metadata["consolidated_langident_run_id"] = self.langident_run_id
         # Always set consolidated_reocr_applied to False (re-OCR not yet implemented)
         ci_metadata["consolidated_reocr_applied"] = False
+
+        self.apply_textqa(ci_metadata)
 
         return ci_metadata
 
@@ -737,6 +865,9 @@ class ConsolidatedCanonicalProcessor:
             log.error("No enrichment data loaded - cannot proceed")
             sys.exit(1)
 
+        if self.textqa_input:
+            self.textqa = self.load_textqa()
+
         # Process canonical issues
         try:
             issues_processed = 0
@@ -784,6 +915,9 @@ class ConsolidatedCanonicalProcessor:
                         sys.exit(1)
 
             log.info(f"Successfully processed {issues_processed} issues")
+            if self.textqa is not None:
+                for key, value in self.textqa_stats.items():
+                    log.info("STATS-TEXTQA-%s\t%d", key.upper(), value)
 
         except Exception as e:
             log.error(f"Error during consolidation: {e}", exc_info=True)
@@ -834,6 +968,10 @@ def main(args: Optional[List[str]] = None) -> None:
         log_file=options.log_file,
         validate=options.validate,
         metadata_json=options.metadata_json,
+        textqa_input=options.textqa_input,
+        textqa_target=options.textqa_target,
+        textqa_run_id=options.textqa_run_id,
+        textqa_lg_check=options.textqa_lg_check,
     )
 
     # Log the parsed options after logger is configured
