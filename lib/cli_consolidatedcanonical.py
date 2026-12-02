@@ -439,9 +439,9 @@ class ConsolidatedCanonicalProcessor:
             self.textqa_stats["not_scored"] += 1
         elif (
             self.textqa_lg_check
-            and entry["lm_lg"]
             and ci_metadata.get("consolidated_lg") != entry["lm_lg"]
         ):
+            # Also catches a missing/empty lm_lg: without it the check cannot pass.
             self.textqa_stats["lg_mismatch"] += 1
             log.info(
                 "textqa score dropped for %s: consolidated_lg=%s, lm_lg=%s",
