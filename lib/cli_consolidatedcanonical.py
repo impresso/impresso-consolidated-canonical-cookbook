@@ -26,8 +26,9 @@ The consolidation process:
    - Adds `consolidated_langident_run_id` from run configuration
    - Adds `consolidated_reocr_applied` (always False, re-OCR not yet implemented)
    - Optionally (--textqa-input) sets the LM-based textqa-lm score, e.g. for radio,
-     into `consolidated_ocrqa` (--textqa-target ocrqa) or `consolidated_textqa`
-     (--textqa-target textqa). Missing, unscored or language-mismatched items get null.
+     into `consolidated_ocrqa` + `consolidated_ocrqa_method="llm"` (--textqa-target ocrqa)
+     or `consolidated_textqa` (--textqa-target textqa). Missing, unscored or
+     language-mismatched items get null.
    - Sets `consolidated` flag to `true`
    - Stores original `ts` in `consolidated_ts_original`
    - Updates `ts` to current processing timestamp
@@ -189,8 +190,8 @@ def parse_arguments(args: Optional[List[str]] = None) -> argparse.Namespace:
         default="ocrqa",
         help=(
             "Where the textqa score goes: 'ocrqa' overwrites consolidated_ocrqa"
-            " (no schema change); 'textqa' writes consolidated_textqa and"
-            " consolidated_textqa_run_id (needs schema support). Default: %(default)s"
+            " and sets consolidated_ocrqa_method='llm'; 'textqa' writes"
+            " consolidated_textqa and consolidated_textqa_run_id. Default: %(default)s"
         ),
     )
     parser.add_argument(
@@ -455,6 +456,7 @@ class ConsolidatedCanonicalProcessor:
 
         if self.textqa_target == "ocrqa":
             ci_metadata["consolidated_ocrqa"] = score
+            ci_metadata["consolidated_ocrqa_method"] = "llm"
         else:
             ci_metadata["consolidated_textqa"] = score
             ci_metadata["consolidated_textqa_run_id"] = self.textqa_run_id
