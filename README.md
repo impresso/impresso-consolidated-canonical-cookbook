@@ -438,8 +438,9 @@ make newspaper \
 - Input: `s3://$(S3_BUCKET_TEXTQALM_ENRICHMENT)/textqalm/RUN_ID/PROVIDER/NEWSPAPER/NEWSPAPER-YEAR.jsonl.bz2`
   (default bucket `114-canonical-processed-staging`). A missing file fails that year.
 - `CONSOLIDATEDCANONICAL_TEXTQA_TARGET_OPTION=ocrqa` (default) writes the score into
-  `consolidated_ocrqa`; `textqa` writes `consolidated_textqa` and
-  `consolidated_textqa_run_id` instead. Which one the schema adopts is not decided yet.
+  `consolidated_ocrqa` and sets `consolidated_ocrqa_method="llm"` (normal print OCR runs
+  omit `consolidated_ocrqa_method`, which defaults to `"unigram"` in the schema);
+  `textqa` writes `consolidated_textqa` and `consolidated_textqa_run_id` instead.
 - When textqa is enabled, items without a textqa score, items textqa did not score,
   and items whose `consolidated_lg` differs from the scored language (`lm_lg`) get a
   null score (CLI: `--no-textqa-lg-check` disables the language check).
