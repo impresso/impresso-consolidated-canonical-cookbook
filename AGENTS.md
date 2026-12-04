@@ -119,6 +119,19 @@ Use the existing helpers and path variables in `cookbook/paths_*.mk`,
 `cookbook/sync_*.mk`, and `cookbook/local_to_s3.mk` rather than hard-coding S3
 paths in new make rules.
 
+## Library Versions
+
+The S3 libraries pinned in `Pipfile` (`boto3`, `botocore`, `smart-open`) must
+match the versions used by the manifest tooling that consumes this cookbook's
+output (`impresso/s3-manifest-versioning`, via `impresso-essentials`). When you
+change a pin here, change it there too, and the other way round; regenerate
+`requirements.txt` with `pipenv requirements > requirements.txt`.
+
+`cookbook/make_settings.mk` exports `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` and
+`AWS_RESPONSE_CHECKSUM_VALIDATION=when_required`. Keep them: boto3/botocore
+1.36 and later otherwise send default request checksums that the SWITCH S3
+endpoint rejects with `MissingContentLength` on uploads.
+
 ## Python Conventions
 
 Make recipes call Python as `$(PYTHON)`, which `cookbook/make_settings.mk`
