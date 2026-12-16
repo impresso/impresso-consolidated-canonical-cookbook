@@ -183,6 +183,7 @@ brew install make git git-lfs parallel coreutils python3 awscli
 **System Requirements:**
 
 - Python 3.11+
+- [uv](https://docs.astral.sh/uv/) (recommended for dependency management)
 - Make (GNU Make recommended)
 - Git with git-lfs
 - AWS CLI (for S3 access)
@@ -206,19 +207,17 @@ brew install make git git-lfs parallel coreutils python3 awscli
 3. **Install Python dependencies:**
 
    ```bash
-   # Using pipenv (recommended); creates .venv because .env sets PIPENV_VENV_IN_PROJECT=enabled
-   pipenv install
+   # Using uv (recommended); creates .venv from pyproject.toml and uv.lock
+   uv sync
 
    # Or, inside an activated venv of your choice
    python3 -m pip install -r requirements.txt
    ```
 
    Make uses the interpreter in `PYTHON`, resolved once in `make_settings.mk`:
-   an explicit `PYTHON=...` wins, then an activated venv (`pipenv shell` or
-   `pipenv run make`), then the project-local `.venv`, then `python3`. With
-   `PIPENV_VENV_IN_PROJECT=enabled` (set in `dotenv.sample`), `pipenv install`
-   creates `.venv`, so plain `make` works without activating anything. Check the
-   choice with:
+   an explicit `PYTHON=...` wins, then an activated venv, then the
+   project-local `.venv`, then `python3`. Because `uv sync` creates `.venv`,
+   plain `make` works without activating anything. Check the choice with:
    
    ```bash
    make check-python-env

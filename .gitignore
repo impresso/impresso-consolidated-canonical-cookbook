@@ -32,4 +32,3 @@ config.*.mk
 lib/*_myprocessing.py
 Makefile.myprocessing
 .DS_Store
-Pipfile.lock

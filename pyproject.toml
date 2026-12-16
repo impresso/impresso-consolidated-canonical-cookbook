@@ -1,0 +1,25 @@
+[project]
+name = "impresso-consolidated-canonical-cookbook"
+version = "0.1.0"
+description = "Impresso consolidated canonical processing cookbook"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "impresso-cookbook",
+    "python-dotenv",
+    "smart-open[s3,http]==10.0.3",
+    "boto3==1.43.117",
+    "botocore==1.43.117",
+    "check-jsonschema",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel",
+    "requests",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+impresso-cookbook = { path = "cookbook/lib", editable = true }

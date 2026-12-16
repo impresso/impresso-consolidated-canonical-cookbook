@@ -121,11 +121,11 @@ paths in new make rules.
 
 ## Library Versions
 
-The S3 libraries pinned in `Pipfile` (`boto3`, `botocore`, `smart-open`) must
+The S3 libraries pinned in `pyproject.toml` (`boto3`, `botocore`, `smart-open`) must
 match the versions used by the manifest tooling that consumes this cookbook's
 output (`impresso/s3-manifest-versioning`, via `impresso-essentials`). When you
 change a pin here, change it there too, and the other way round; regenerate
-`requirements.txt` with `pipenv requirements > requirements.txt`.
+`requirements.txt` with `uv export --no-hashes --no-dev --no-emit-project -o requirements.txt`.
 
 `cookbook/make_settings.mk` exports `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` and
 `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required`. Keep them: boto3/botocore

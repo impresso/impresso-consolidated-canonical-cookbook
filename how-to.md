@@ -135,11 +135,10 @@ cd impresso-myprocessing-pipeline
 
 ### Step 2.3: Python Environment Setup
 
-**Option A: Using pipenv (recommended):**
+**Option A: Using uv (recommended):**
 
 ```bash
-pipenv install
-pipenv shell
+uv sync
 ```
 
 **Option B: Using venv:**
@@ -234,29 +233,30 @@ This creates:
 
 ### Step 6.2: Update Dependencies (if needed)
 
-If your processing requires additional packages, add them to the `Pipfile`:
+If your processing requires additional packages, add them to `pyproject.toml`:
 In the following and for concreteness, I will use a concrete example of adding a newsagency linking cookbook
 recipe that uses the `impresso-pipelines` package with the `newsagencies` extra.
 
-1. **Add to Pipfile:**
+1. **Add to `pyproject.toml`:**
 
    ```toml
-   [packages]
-   # ...existing packages...
-   impresso-pipelines = {extras=["newsagencies"]}
+   [project]
+   dependencies = [
+       # ...existing packages...
+       "impresso-pipelines[newsagencies]",
+   ]
    ```
 
 2. **Install new dependencies:**
 
    ```bash
-   pipenv install
+   uv sync
    ```
 
-3. **Update the requirements.txt:**
+3. **Update `requirements.txt`:**
 
    ```bash
-   pipenv lock
-   pipenv requirements > requirements.txt
+   uv export --no-hashes --no-dev --no-emit-project -o requirements.txt
    ```
 
 ### Step 6.3: Verify Adaptation and Rename Makefile
@@ -422,8 +422,8 @@ nvidia-smi  # For GPU monitoring
 
 **Issue: Python import errors**
 
-- Activate virtual environment: `pipenv shell`
-- Install dependencies: `pipenv install`
+- Sync virtual environment: `uv sync`
+- Verify interpreter: `make check-python-env`
 - Check Python path: `which python`
 
 **Issue: Processing fails silently**
